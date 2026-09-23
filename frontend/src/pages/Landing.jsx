@@ -4,9 +4,8 @@ import { ISL_VOCABULARY } from '../ml/islVocabulary';
 /**
  * Landing Page Component
  * 
- * Introduces the SignSpeak project, clearly presents the scope and
- * honest constraints of the static-pose approximation approach,
- * and provides navigation to create/join rooms or test hardware.
+ * Introduces SignSpeak, presenting the accessibility features,
+ * client-side ML approach, and navigation.
  */
 export default function Landing({ onNavigate }) {
   return (
@@ -14,7 +13,7 @@ export default function Landing({ onNavigate }) {
       {/* Hero Section */}
       <div style={{ textAlign: 'center', maxWidth: '820px', margin: '0 auto 2.5rem auto' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }} className="badge badge-info">
-          <span>✨ Engineering Design & Innovation (EDI) Project</span>
+          <span>✨ Accessible Video Communication</span>
         </div>
         <h1 style={{ marginBottom: '1rem' }}>
           Bridging Conversations with <span style={{ color: 'var(--accent-cyan)' }}>SignSpeak</span>
@@ -37,17 +36,15 @@ export default function Landing({ onNavigate }) {
         </div>
       </div>
 
-      {/* Mandatory Scope & Limitation Disclosure */}
+      {/* Scope & Privacy Notice */}
       <div className="notice-box notice-warning" style={{ maxWidth: '900px', margin: '0 auto 2.5rem auto' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-          <span style={{ fontSize: '1.5rem' }}>⚠️</span>
+          <span style={{ fontSize: '1.5rem' }}>ℹ️</span>
           <div>
-            <strong>Important Educational Scope & Constraint Notice:</strong>
+            <strong>Educational Scope & Model Notice:</strong>
             <p style={{ marginTop: '0.35rem', fontSize: '0.95rem' }}>
-              This demo uses <strong>simplified static hand-pose approximations</strong> of words for recognition purposes. 
-              It recognizes a small, predefined vocabulary of 10 static signs held in front of the webcam.
-              <strong> It is NOT a full, fluent, or linguistically complete rendering of Indian Sign Language (ISL).</strong> 
-              No raw video is ever sent to a server; all ML inference executes client-side inside your browser.
+              This system uses client-side machine learning for static hand-pose approximations.
+              All inference executes directly inside your browser — no raw video or hand coordinates are ever recorded or sent to a server.
             </p>
           </div>
         </div>
@@ -123,7 +120,6 @@ export default function Landing({ onNavigate }) {
           ))}
         </div>
       </div>
-
     </div>
   );
 }

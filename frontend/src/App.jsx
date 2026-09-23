@@ -3,7 +3,6 @@ import Landing from './pages/Landing';
 import CameraPreview from './pages/CameraPreview';
 import CreateRoom from './pages/CreateRoom';
 import JoinRoom from './pages/JoinRoom';
-import DataCollector from './pages/DataCollector';
 import Room from './pages/Room';
 
 /**
@@ -83,13 +82,7 @@ export default function App() {
           >
             📷 Live Studio
           </button>
-          <button 
-            className="btn btn-secondary" 
-            style={{ padding: '0.4rem 0.9rem', minHeight: 'auto', fontSize: '0.9rem' }}
-            onClick={() => setCurrentPage('collector')}
-          >
-            🧠 AI Studio
-          </button>
+
           <button 
             className="btn btn-primary" 
             style={{ padding: '0.4rem 0.9rem', minHeight: 'auto', fontSize: '0.9rem' }}
@@ -110,9 +103,6 @@ export default function App() {
           <CameraPreview onNavigate={setCurrentPage} />
         )}
 
-        {currentPage === 'collector' && (
-          <DataCollector onNavigate={setCurrentPage} />
-        )}
 
         {currentPage === 'create' && (
           <CreateRoom onNavigate={setCurrentPage} onEnterRoom={handleEnterRoom} />

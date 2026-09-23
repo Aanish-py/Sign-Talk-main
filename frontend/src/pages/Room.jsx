@@ -6,7 +6,7 @@ import { signClassifierService } from '../ml/signClassifier';
 import { GestureSmoother } from '../ml/gestureSmoother';
 import { ttsService, sttService } from '../ml/speechEngine';
 import { useWebRTC } from '../webrtc/useWebRTC';
-import signsData from '../ml/signs.json';
+
 
 /**
  * Live Integrated Video Call Room Component (Stage 9)

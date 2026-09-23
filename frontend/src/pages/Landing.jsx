@@ -1,5 +1,5 @@
 import React from 'react';
-import signsData from '../ml/signs.json';
+import { ISL_VOCABULARY } from '../ml/islVocabulary';
 
 /**
  * Landing Page Component
@@ -20,7 +20,7 @@ export default function Landing({ onNavigate }) {
           Bridging Conversations with <span style={{ color: 'var(--accent-cyan)' }}>SignSpeak</span>
         </h1>
         <p style={{ fontSize: '1.25rem', color: 'var(--text-secondary)', marginBottom: '1.75rem' }}>
-          An accessible, peer-to-peer video calling tool that translates Indian Sign Language static key-poses into spoken words and transcribes voice into real-time text.
+          An accessible, peer-to-peer video calling tool that translates Indian Sign Language into spoken words using a PyTorch-powered neural model — and transcribes voice into real-time text captions.
         </p>
 
         {/* Primary Call to Actions */}
@@ -68,9 +68,9 @@ export default function Landing({ onNavigate }) {
 
           <div className="card">
             <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🧠</div>
-            <h3>2. Neural Classification</h3>
+            <h3>2. PyTorch Classification</h3>
             <p style={{ marginTop: '0.5rem', fontSize: '0.95rem' }}>
-              A lightweight TensorFlow.js neural network classifies normalized coordinates into one of the 10 supported signs with anti-flicker stability.
+              A pre-trained PyTorch Attention Transformer (model.pt) classifies normalized hand coordinates into one of 114 ISL signs with anti-flicker temporal smoothing.
             </p>
           </div>
 
@@ -93,33 +93,32 @@ export default function Landing({ onNavigate }) {
         </div>
       </div>
 
-      {/* Supported 10-Sign Vocabulary List */}
       <div className="card" style={{ marginBottom: '3rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
           <div>
-            <h2>Supported Sign Vocabulary (10 Signs)</h2>
-            <p style={{ fontSize: '0.95rem' }}>Hold each pose steadily in view of your camera to trigger recognition.</p>
+            <h2>Supported ISL Vocabulary (114 Signs)</h2>
+            <p style={{ fontSize: '0.95rem' }}>Hold each sign steadily in view of your camera to trigger recognition.</p>
           </div>
-          <span className="badge badge-info">{signsData.length} Signs Configured</span>
+          <span className="badge badge-info">{ISL_VOCABULARY.length} Signs Configured</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
-          {signsData.map((sign) => (
-            <div 
-              key={sign.id} 
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '0.6rem' }}>
+          {ISL_VOCABULARY.map((sign) => (
+            <div
+              key={sign.id}
               style={{
                 background: 'var(--bg-surface-elevated)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-md)',
-                padding: '1rem'
+                padding: '0.6rem 0.75rem'
               }}
             >
-              <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
                 {sign.displayText}
               </div>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-                {sign.description}
-              </p>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                "{sign.ttsText}"
+              </div>
             </div>
           ))}
         </div>

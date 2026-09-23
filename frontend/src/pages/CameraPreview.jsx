@@ -5,7 +5,6 @@ import { useHandTracker } from '../ml/useHandTracker';
 import { signClassifierService } from '../ml/signClassifier';
 import { GestureSmoother } from '../ml/gestureSmoother';
 import { ttsService, sttService } from '../ml/speechEngine';
-import signsData from '../ml/signs.json';
 
 /**
  * CameraPreview Page (Stage 1 to 6 End-to-End Live Translation Studio)
@@ -245,7 +244,7 @@ export default function CameraPreview({ onNavigate }) {
 
       {isModelLoading && permissionState === 'granted' && (
         <div className="notice-box notice-info" style={{ marginBottom: '1rem' }}>
-          <strong>Loading AI Models:</strong> Initializing MediaPipe WASM and TensorFlow.js neural network...
+          <strong>Loading AI Models:</strong> Initializing MediaPipe WASM and PyTorch ISL model...
         </div>
       )}
 
@@ -479,34 +478,6 @@ export default function CameraPreview({ onNavigate }) {
               </div>
             </div>
 
-          </div>
-
-          {/* Quick Sign Cheat Sheet */}
-          <div className="card">
-            <h3 style={{ fontSize: '1.1rem', marginBottom: '0.75rem' }}>📖 Quick Test Poses (10 Supported Signs)</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: '0.5rem' }}>
-              {signsData.map((sign) => (
-                <div
-                  key={sign.id}
-                  style={{
-                    padding: '0.5rem 0.75rem',
-                    background: rawPrediction?.signId === sign.id ? 'rgba(56, 189, 248, 0.2)' : 'var(--bg-surface-elevated)',
-                    border: rawPrediction?.signId === sign.id ? '1px solid var(--accent-cyan)' : '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-sm)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.2rem'
-                  }}
-                >
-                  <strong style={{ fontSize: '0.9rem', color: rawPrediction?.signId === sign.id ? 'var(--accent-cyan)' : 'var(--text-main)' }}>
-                    {sign.displayText}
-                  </strong>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    {sign.description.slice(0, 48)}...
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
 
         </div>

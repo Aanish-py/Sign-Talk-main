@@ -49,7 +49,7 @@ export default function CameraPreview({ onNavigate }) {
   // Refs
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const smootherRef = useRef(new GestureSmoother({ windowSize: 10, minAgreementRatio: 0.7, minConfidence: 0.75 }));
+  const smootherRef = useRef(new GestureSmoother({ windowSize: 3, minAgreementRatio: 0.2, minConfidence: 0.01 }));
   const isTTSActiveRef = useRef(isTTSActive);
 
   useEffect(() => {

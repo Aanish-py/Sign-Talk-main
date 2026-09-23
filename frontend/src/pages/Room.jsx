@@ -49,7 +49,7 @@ export default function Room({ roomId, isHost = false, onLeaveCall }) {
   // DOM Refs
   const localVideoRef = useRef(null);
   const localCanvasRef = useRef(null);
-  const smootherRef = useRef(new GestureSmoother({ windowSize: 10, minAgreementRatio: 0.7, minConfidence: 0.75 }));
+  const smootherRef = useRef(new GestureSmoother({ windowSize: 5, minAgreementRatio: 0.4, minConfidence: 0.15 }));
   const isTTSActiveRef = useRef(isTTSActive);
 
   useEffect(() => {

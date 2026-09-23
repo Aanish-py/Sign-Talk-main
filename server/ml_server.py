@@ -191,7 +191,7 @@ except Exception as e:
 def preprocess_vector(vector_63):
     """
     Converts a 63-float MediaPipe hand vector (21 × xyz) into:
-      hand_feat (42) = x,y for all 21 landmarks  (z dropped)
+      hand_feat (42) = x,y for all 21 landmarks
       pose_feat (44) = x,y for 22 pseudo-pose points (21 hand + wrist duplicate)
 
     The model was trained with MediaPipe Holistic (hand + body pose).

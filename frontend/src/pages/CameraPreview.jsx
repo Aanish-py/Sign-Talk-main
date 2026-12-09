@@ -638,7 +638,7 @@ export default function CameraPreview({ onNavigate }) {
 
                 {insigniaError && (
                   <div style={{ fontSize: '0.8rem', color: 'var(--color-danger)', marginBottom: '0.5rem' }}>
-                    {insigniaError} — Start with: <code>..\INCLUDE\.venv\Scripts\python.exe Insignia-model\inference_service.py</code>
+                    {insigniaError} — Start with: <code>..\INCLUDE\.venv\Scripts\python.exe server\insignia\inference_service.py</code>
                   </div>
                 )}
 

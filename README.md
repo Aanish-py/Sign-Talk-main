@@ -16,11 +16,12 @@ Sign-Talk-main/
 │   │   ├── pages/          # Landing, Auth, Dashboard, CameraPreview, Room, DataCollector
 │   │   └── webrtc/         # Signaling client & WebRTC peer connection hooks
 │   └── tests/              # Frontend unit tests
-├── server/                 # Node.js + Express + Socket.IO signaling server (:5000)
-└── Insignia-model/         # Local FastAPI service for 24-class Medical ISL Bi-LSTM (:8003)
-    ├── inference_service.py
-    ├── sign_recognizer_best.pth
-    └── tests/
+├── server/                 # Backend services
+│   ├── index.js            # Node.js + Express + Socket.IO signaling server (:5000)
+│   └── insignia/           # Local FastAPI service for 24-class Medical ISL Bi-LSTM (:8003)
+│       ├── inference_service.py
+│       ├── sign_recognizer_best.pth
+│       └── tests/
 ```
 
 ---
@@ -41,7 +42,7 @@ Sign-Talk-main/
 
 ### 1. Prerequisites
 - **Node.js** (v18+)
-- **Python 3.10** with `Insignia-model/requirements.txt` + `fastapi`, `uvicorn`, `python-multipart`
+- **Python 3.10** with `server/insignia/requirements.txt` + `fastapi`, `uvicorn`, `python-multipart`
 - A modern browser (Chrome / Edge) with webcam and microphone permissions
 
 ### 2. Start the Signaling Server
@@ -54,7 +55,7 @@ Runs on `http://localhost:5000`.
 
 ### 3. Start the Insignia Python Service (for 24-Class Medical ISL)
 ```powershell
-python Insignia-model\inference_service.py
+python server\insignia\inference_service.py
 ```
 Runs on `http://127.0.0.1:8003` (proxied at `/insignia-api` by Vite).
 
@@ -77,5 +78,5 @@ npm test
 npm run build
 
 # Insignia Python service unit tests
-python -m unittest discover -s Insignia-model\tests -v
+python -m unittest discover -s server\insignia\tests -v
 ```

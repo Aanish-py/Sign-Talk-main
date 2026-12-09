@@ -6,11 +6,11 @@ import { signClassifierService } from '../ml/signClassifier';
 import { GestureSmoother } from '../ml/gestureSmoother';
 import { ttsService, sttService } from '../ml/speechEngine';
 import {
-  INSIGNIA_CLASSES,
-  INSIGNIA_ATTRIBUTION,
-  checkInsigniaHealth,
-  predictInsigniaVideo
-} from '../ml/insigniaAdapter';
+  MEDICAL_ISL_CLASSES,
+  MEDICAL_ISL_ATTRIBUTION,
+  checkMedicalIslHealth,
+  predictMedicalIslVideo
+} from '../ml/medicalIslAdapter';
 import {
   IconMic,
   IconMicOff,
@@ -40,13 +40,13 @@ export default function CameraPreview({ onNavigate }) {
   const [isSTTActive, setIsSTTActive] = useState(false);
 
   // Live Recognition State
-  const [recognitionMode, setRecognitionMode] = useState('tfjs'); // 'tfjs' | 'insignia'
-  const [insigniaStatus, setInsigniaStatus] = useState('idle'); // 'idle' | 'connecting' | 'ready' | 'error'
-  const [insigniaError, setInsigniaError] = useState(null);
-  const [isInsigniaRecording, setIsInsigniaRecording] = useState(false);
-  const [isInsigniaBusy, setIsInsigniaBusy] = useState(false);
-  const [insigniaAutoMode, setInsigniaAutoMode] = useState(true);
-  const [insigniaResult, setInsigniaResult] = useState(null);
+  const [recognitionMode, setRecognitionMode] = useState('tfjs'); // 'tfjs' | 'medical'
+  const [medicalStatus, setMedicalStatus] = useState('idle'); // 'idle' | 'connecting' | 'ready' | 'error'
+  const [medicalError, setMedicalError] = useState(null);
+  const [isMedicalRecording, setIsMedicalRecording] = useState(false);
+  const [isMedicalBusy, setIsMedicalBusy] = useState(false);
+  const [medicalAutoMode, setMedicalAutoMode] = useState(true);
+  const [medicalResult, setMedicalResult] = useState(null);
   const [rawPrediction, setRawPrediction] = useState(null);
   const [smoothState, setSmoothState] = useState({
     stableSign: null,
@@ -76,29 +76,29 @@ export default function CameraPreview({ onNavigate }) {
     recognitionModeRef.current = recognitionMode;
     smootherRef.current.reset();
     setRawPrediction(null);
-    setInsigniaResult(null);
-    setInsigniaError(null);
+    setMedicalResult(null);
+    setMedicalError(null);
 
-    if (recognitionMode === 'insignia') {
-      setInsigniaStatus('connecting');
-      checkInsigniaHealth()
-        .then(() => setInsigniaStatus('ready'))
+    if (recognitionMode === 'medical') {
+      setMedicalStatus('connecting');
+      checkMedicalIslHealth()
+        .then(() => setMedicalStatus('ready'))
         .catch((err) => {
-          setInsigniaStatus('error');
-          setInsigniaError(err.message || 'Local Insignia Python service not reachable');
+          setMedicalStatus('error');
+          setMedicalError(err.message || 'Local Medical ISL Python service not reachable');
         });
     } else {
-      setInsigniaStatus('idle');
+      setMedicalStatus('idle');
     }
   }, [recognitionMode]);
 
-  const recordAndTranslateInsignia = useCallback(() => {
+  const recordAndTranslateMedical = useCallback(() => {
     const activeStream = streamRef.current;
-    if (!activeStream || isInsigniaRecording || isInsigniaBusy) return;
+    if (!activeStream || isMedicalRecording || isMedicalBusy) return;
 
     const videoTracks = activeStream.getVideoTracks();
     if (!videoTracks || videoTracks.length === 0) {
-      setInsigniaError('No active video track available');
+      setMedicalError('No active video track available');
       return;
     }
 
@@ -120,38 +120,38 @@ export default function CameraPreview({ onNavigate }) {
         mimeType = recorder.mimeType || 'video/webm';
       }
     } catch (err) {
-      setInsigniaStatus('error');
-      setInsigniaError(`Recorder error: ${err.message}`);
+      setMedicalStatus('error');
+      setMedicalError(`Recorder error: ${err.message}`);
       return;
     }
 
     const chunks = [];
-    setIsInsigniaRecording(true);
-    setInsigniaError(null);
+    setIsMedicalRecording(true);
+    setMedicalError(null);
 
     recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunks.push(e.data);
     };
 
     recorder.onerror = (e) => {
-      setIsInsigniaRecording(false);
-      setIsInsigniaBusy(false);
-      setInsigniaStatus('error');
-      setInsigniaError(`Recording failed: ${e.error?.message || 'unknown error'}`);
+      setIsMedicalRecording(false);
+      setIsMedicalBusy(false);
+      setMedicalStatus('error');
+      setMedicalError(`Recording failed: ${e.error?.message || 'unknown error'}`);
     };
 
     recorder.onstop = async () => {
-      setIsInsigniaRecording(false);
+      setIsMedicalRecording(false);
       if (chunks.length === 0) {
-        setInsigniaError('Recorded clip was empty');
+        setMedicalError('Recorded clip was empty');
         return;
       }
-      setIsInsigniaBusy(true);
+      setIsMedicalBusy(true);
       try {
         const blob = new Blob(chunks, { type: mimeType });
-        const res = await predictInsigniaVideo(blob, 'insignia_clip.webm');
-        setInsigniaStatus('ready');
-        setInsigniaResult(res);
+        const res = await predictMedicalIslVideo(blob, 'medical_isl_clip.webm');
+        setMedicalStatus('ready');
+        setMedicalResult(res);
         if (res.label) {
           setRawPrediction({
             signId: res.class_index,
@@ -176,11 +176,11 @@ export default function CameraPreview({ onNavigate }) {
           }
         }
       } catch (err) {
-        setInsigniaStatus('error');
-        setInsigniaError(err.message || 'Insignia prediction failed');
+        setMedicalStatus('error');
+        setMedicalError(err.message || 'Medical ISL prediction failed');
         setRawPrediction(null);
       } finally {
-        setIsInsigniaBusy(false);
+        setIsMedicalBusy(false);
       }
     };
 
@@ -190,39 +190,39 @@ export default function CameraPreview({ onNavigate }) {
         recorder.stop();
       }
     }, 2000);
-  }, [isInsigniaRecording, isInsigniaBusy]);
+  }, [isMedicalRecording, isMedicalBusy]);
 
-  // Automatically capture & classify 2s clips when Insignia mode is active
+  // Automatically capture & classify 2s clips when Medical ISL mode is active
   useEffect(() => {
     if (
-      recognitionMode !== 'insignia' ||
-      !insigniaAutoMode ||
+      recognitionMode !== 'medical' ||
+      !medicalAutoMode ||
       isVideoDisabled ||
       permissionState !== 'granted' ||
       !stream
     ) {
       return;
     }
-    if (!isInsigniaRecording && !isInsigniaBusy) {
+    if (!isMedicalRecording && !isMedicalBusy) {
       const timer = setTimeout(() => {
-        recordAndTranslateInsignia();
+        recordAndTranslateMedical();
       }, 400);
       return () => clearTimeout(timer);
     }
   }, [
     recognitionMode,
-    insigniaAutoMode,
+    medicalAutoMode,
     isVideoDisabled,
     permissionState,
     stream,
-    isInsigniaRecording,
-    isInsigniaBusy,
-    recordAndTranslateInsignia
+    isMedicalRecording,
+    isMedicalBusy,
+    recordAndTranslateMedical
   ]);
 
   // Handle hand tracker results
   const handleResults = useCallback((data) => {
-    if (recognitionModeRef.current === 'insignia') {
+    if (recognitionModeRef.current === 'medical') {
       return;
     }
 
@@ -476,7 +476,7 @@ export default function CameraPreview({ onNavigate }) {
               />
 
               {/* Overlaid Recognition Toast */}
-              {rawPrediction && (detectedHandsCount > 0 || recognitionMode === 'insignia') && !isVideoDisabled && (
+              {rawPrediction && (detectedHandsCount > 0 || recognitionMode === 'medical') && !isVideoDisabled && (
                 <div style={{
                   position: 'absolute',
                   top: '16px',
@@ -545,7 +545,7 @@ export default function CameraPreview({ onNavigate }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRecognitionMode('insignia')}
+                  onClick={() => setRecognitionMode('medical')}
                   style={{
                     fontSize: '0.75rem',
                     padding: '0.25rem 0.55rem',
@@ -553,11 +553,11 @@ export default function CameraPreview({ onNavigate }) {
                     border: 'none',
                     cursor: 'pointer',
                     fontWeight: 600,
-                    backgroundColor: recognitionMode === 'insignia' ? 'var(--accent-blue)' : 'transparent',
-                    color: recognitionMode === 'insignia' ? '#fff' : 'var(--text-secondary)'
+                    backgroundColor: recognitionMode === 'medical' ? 'var(--accent-blue)' : 'transparent',
+                    color: recognitionMode === 'medical' ? '#fff' : 'var(--text-secondary)'
                   }}
                 >
-                  Insignia (24 Medical)
+                  Medical ISL (24)
                 </button>
               </div>
               <button
@@ -619,26 +619,26 @@ export default function CameraPreview({ onNavigate }) {
               </button>
             </div>
 
-            {/* Insignia (24 Medical ISL — Clip-Based) Panel */}
-            {recognitionMode === 'insignia' && (
+            {/* SignSpeak Medical ISL (24 Signs — Clip-Based) Panel */}
+            {recognitionMode === 'medical' && (
               <div className="card-white" style={{ padding: '1rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <div>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Insignia 24-Class Medical ISL (Clip-Based)
+                      SignSpeak Medical ISL (24 Signs, Clip-Based)
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                      Records a ~2.5s clip, samples 60 frames, and runs Bi-LSTM + Attention on 1,662 Holistic features/frame (not continuous translation).
+                      Records a ~2s clip, samples 60 frames, and runs Bi-LSTM + Attention on 1,662 Holistic features/frame (not continuous translation).
                     </div>
                   </div>
-                  <span className={`badge ${insigniaStatus === 'ready' ? 'badge-green' : insigniaStatus === 'error' ? 'badge-red' : 'badge-yellow'}`}>
-                    {insigniaStatus === 'ready' ? 'Python Service Ready' : insigniaStatus === 'error' ? 'Service Offline' : 'Connecting…'}
+                  <span className={`badge ${medicalStatus === 'ready' ? 'badge-green' : medicalStatus === 'error' ? 'badge-red' : 'badge-yellow'}`}>
+                    {medicalStatus === 'ready' ? 'Python Service Ready' : medicalStatus === 'error' ? 'Service Offline' : 'Connecting…'}
                   </span>
                 </div>
 
-                {insigniaError && (
+                {medicalError && (
                   <div style={{ fontSize: '0.8rem', color: 'var(--color-danger)', marginBottom: '0.5rem' }}>
-                    {insigniaError} — Start with: <code>..\INCLUDE\.venv\Scripts\python.exe server\insignia\inference_service.py</code>
+                    {medicalError} — Start with: <code>..\INCLUDE\.venv\Scripts\python.exe server\medical-isl\inference_service.py</code>
                   </div>
                 )}
 
@@ -646,37 +646,37 @@ export default function CameraPreview({ onNavigate }) {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    onClick={recordAndTranslateInsignia}
-                    disabled={isInsigniaRecording || isInsigniaBusy || isVideoDisabled || !stream}
+                    onClick={recordAndTranslateMedical}
+                    disabled={isMedicalRecording || isMedicalBusy || isVideoDisabled || !stream}
                     style={{ fontSize: '0.85rem', padding: '0.45rem 0.9rem' }}
                   >
-                    {isInsigniaRecording
+                    {isMedicalRecording
                       ? 'Recording 2s Clip…'
-                      : isInsigniaBusy
+                      : isMedicalBusy
                       ? 'Running Holistic + Bi-LSTM…'
                       : 'Record & Classify 60-Frame Clip (~2s)'}
                   </button>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                     <input
                       type="checkbox"
-                      checked={insigniaAutoMode}
-                      onChange={(e) => setInsigniaAutoMode(e.target.checked)}
+                      checked={medicalAutoMode}
+                      onChange={(e) => setMedicalAutoMode(e.target.checked)}
                     />
                     Auto-predict (2s clips)
                   </label>
-                  {insigniaResult && (
+                  {medicalResult && (
                     <span style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                      Top-1: <strong>{insigniaResult.label}</strong> ({Math.round(insigniaResult.confidence * 100)}%)
+                      Top-1: <strong>{medicalResult.label}</strong> ({Math.round(medicalResult.confidence * 100)}%)
                       {' · '}
                       <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                        Top-3: {(insigniaResult.top_k || []).map((x) => `${x.label} (${Math.round(x.confidence * 100)}%)`).join(', ')}
+                        Top-3: {(medicalResult.top_k || []).map((x) => `${x.label} (${Math.round(x.confidence * 100)}%)`).join(', ')}
                       </span>
                     </span>
                   )}
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                  {INSIGNIA_CLASSES.map((clsName, idx) => (
+                  {MEDICAL_ISL_CLASSES.map((clsName, idx) => (
                     <span
                       key={clsName}
                       style={{
@@ -695,7 +695,7 @@ export default function CameraPreview({ onNavigate }) {
                 </div>
 
                 <div style={{ marginTop: '0.6rem', fontSize: '0.74rem', color: 'var(--text-disabled)' }}>
-                  Attribution: {INSIGNIA_ATTRIBUTION.modelSource} · Dataset: {INSIGNIA_ATTRIBUTION.datasetSource}
+                  Attribution: {MEDICAL_ISL_ATTRIBUTION.modelSource} · Dataset: {MEDICAL_ISL_ATTRIBUTION.datasetSource}
                 </div>
               </div>
             )}

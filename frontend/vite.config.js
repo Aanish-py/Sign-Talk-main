@@ -9,10 +9,10 @@ export default defineConfig({
     port: 5173,
     host: true, // Exposes on 0.0.0.0 for cross-device LAN access
     proxy: {
-      '/insignia-api': {
+      '/medical-api': {
         target: 'http://127.0.0.1:8003',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/insignia-api/, '')
+        rewrite: (path) => path.replace(/^\/medical-api/, '')
       }
     }
   }

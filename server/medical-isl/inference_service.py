@@ -12,8 +12,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-INSIGNIA_DIR = os.path.dirname(os.path.abspath(__file__))
-WEIGHTS_PATH = os.path.join(INSIGNIA_DIR, "sign_recognizer_best.pth")
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+WEIGHTS_PATH = os.path.join(SERVICE_DIR, "sign_recognizer_best.pth")
 SEQ_LEN = 60
 FEATURE_DIM = 1662
 EXPECTED_CLASSES = 24
@@ -71,7 +71,7 @@ def extract_all_keypoints(res) -> np.ndarray:
     return np.concatenate([pose, face, lh, rh]).astype(np.float32)
 
 
-app = FastAPI(title="Insignia 24-Class Medical ISL Inference Service", version="1.0.0")
+app = FastAPI(title="SignSpeak Medical ISL (24-Class) Inference Service", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -81,7 +81,7 @@ app.add_middleware(
 )
 
 
-class InsigniaPredictResponse(BaseModel):
+class MedicalPredictResponse(BaseModel):
     label: str
     class_index: int
     confidence: float
@@ -91,7 +91,7 @@ class InsigniaPredictResponse(BaseModel):
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 if not os.path.isfile(WEIGHTS_PATH):
-    raise FileNotFoundError(f"Insignia checkpoint not found at {WEIGHTS_PATH}")
+    raise FileNotFoundError(f"Medical ISL checkpoint not found at {WEIGHTS_PATH}")
 
 ckpt = torch.load(WEIGHTS_PATH, map_location=device, weights_only=False)
 classes: List[str] = list(ckpt["classes"])
@@ -113,7 +113,7 @@ def health():
     return {
         "status": "ok",
         "device": str(device),
-        "model": "Insignia Bi-LSTM + Soft-Attention (24 Medical ISL)",
+        "model": "SignSpeak Medical ISL Bi-LSTM + Soft-Attention (24 Classes)",
         "checkpoint": "sign_recognizer_best.pth",
         "num_classes": len(classes),
         "seq_len": SEQ_LEN,
@@ -122,7 +122,7 @@ def health():
     }
 
 
-def predict_video_file(video_path: str, top_k: int = 3) -> InsigniaPredictResponse:
+def predict_video_file(video_path: str, top_k: int = 3) -> MedicalPredictResponse:
     cap = cv2.VideoCapture(video_path)
     frames = []
     while True:
@@ -165,10 +165,10 @@ def predict_video_file(video_path: str, top_k: int = 3) -> InsigniaPredictRespon
     ]
     best = top_k_list[0]
     print(
-        f"[Insignia] frames_read={frames_read} -> {best['label']} ({best['confidence']:.3f})",
+        f"[Medical-ISL] frames_read={frames_read} -> {best['label']} ({best['confidence']:.3f})",
         flush=True,
     )
-    return InsigniaPredictResponse(
+    return MedicalPredictResponse(
         label=best["label"],
         class_index=best["class_index"],
         confidence=best["confidence"],
@@ -177,7 +177,7 @@ def predict_video_file(video_path: str, top_k: int = 3) -> InsigniaPredictRespon
     )
 
 
-@app.post("/predict_video", response_model=InsigniaPredictResponse)
+@app.post("/predict_video", response_model=MedicalPredictResponse)
 async def predict_video(file: UploadFile = File(...)):
     content = await file.read()
     if not content:

@@ -2,9 +2,9 @@ import os
 import sys
 import unittest
 
-INSIGNIA_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if INSIGNIA_DIR not in sys.path:
-    sys.path.insert(0, INSIGNIA_DIR)
+SERVICE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if SERVICE_DIR not in sys.path:
+    sys.path.insert(0, SERVICE_DIR)
 
 import inference_service
 
@@ -15,7 +15,7 @@ EXPECTED_CLASSES = [
 ]
 
 
-class TestInsigniaService(unittest.TestCase):
+class TestMedicalIslService(unittest.TestCase):
     def test_health_and_24_class_mapping(self):
         data = inference_service.health()
         self.assertEqual(data["status"], "ok")

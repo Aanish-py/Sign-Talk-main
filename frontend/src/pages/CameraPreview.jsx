@@ -51,7 +51,7 @@ export default function CameraPreview({ onNavigate }) {
   // Refs
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const smootherRef = useRef(new GestureSmoother({ windowSize: 3, minAgreementRatio: 0.2, minConfidence: 0.01 }));
+  const smootherRef = useRef(new GestureSmoother({ windowSize: 1, minAgreementRatio: 1.0, minConfidence: 0.35 }));
   const isTTSActiveRef = useRef(isTTSActive);
 
   useEffect(() => {
@@ -60,19 +60,15 @@ export default function CameraPreview({ onNavigate }) {
 
   // Handle hand tracker results
   const handleResults = useCallback((data) => {
-    const { normalizedVectors } = data;
-
-    if (!normalizedVectors || normalizedVectors.length === 0 || isVideoDisabled) {
+    if (!data || isVideoDisabled) {
       setRawPrediction(null);
       const state = smootherRef.current.process(null);
       setSmoothState(state);
       return;
     }
 
-    const primaryVector = normalizedVectors[0];
-
     if (signClassifierService.isReady) {
-      signClassifierService.predict(primaryVector).then((pred) => {
+      signClassifierService.predictFromVideo(videoRef.current, data.hasHands).then((pred) => {
         if (pred) {
           setRawPrediction(pred);
 
@@ -120,8 +116,11 @@ export default function CameraPreview({ onNavigate }) {
     });
   }, []);
 
+  const [sttError, setSttError] = useState(null);
+
   // Toggle Speech-to-Text
   const toggleSTT = () => {
+    setSttError(null);
     if (isSTTActive) {
       sttService.stop();
       setIsSTTActive(false);
@@ -133,7 +132,10 @@ export default function CameraPreview({ onNavigate }) {
           setFinalTranscripts((prev) => [text, ...prev.slice(0, 4)]);
           setInterimTranscript('');
         },
-        onError: (err) => console.warn('STT Error:', err),
+        onError: (err) => {
+          console.warn('STT Error:', err);
+          setSttError(typeof err === 'string' ? err : err.message || 'Speech recognition error');
+        },
         onStatusChange: (status) => setIsSTTActive(status)
       });
       if (started) {
@@ -429,15 +431,26 @@ export default function CameraPreview({ onNavigate }) {
               <div className="card-white">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Speech-to-Text Captions</div>
-                  <span className={`badge ${isSTTActive ? 'badge-green' : 'badge-gray'}`}>
-                    {isSTTActive ? 'Listening' : 'Off'}
+                  <span
+                    className={`badge ${isSTTActive ? 'badge-green' : 'badge-gray'}`}
+                    onClick={toggleSTT}
+                    style={{ cursor: 'pointer' }}
+                    title={isSTTActive ? 'Click to turn off captions' : 'Click to turn on captions'}
+                  >
+                    {isSTTActive ? 'Listening (Click to turn off)' : 'Off (Click to activate)'}
                   </span>
                 </div>
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
                   Live speech transcription rendered client-side via the Web Speech API.
                 </p>
 
-                <div style={{ minHeight: '90px', padding: '0.75rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--border-light)', fontSize: '0.9rem' }}>
+                {sttError && (
+                  <div style={{ padding: '0.5rem 0.75rem', backgroundColor: 'rgba(234, 67, 53, 0.1)', color: '#d93025', borderRadius: '6px', fontSize: '0.82rem', marginBottom: '0.75rem', border: '1px solid rgba(234, 67, 53, 0.2)' }}>
+                    {sttError}
+                  </div>
+                )}
+
+                <div style={{ minHeight: '90px', padding: '0.75rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--border-light)', fontSize: '0.9rem', marginBottom: '0.75rem' }}>
                   {finalTranscripts.length > 0 ? (
                     finalTranscripts.map((t, i) => (
                       <div key={i} style={{ color: i === 0 ? 'var(--text-primary)' : 'var(--text-secondary)', marginBottom: '0.25rem' }}>
@@ -455,6 +468,35 @@ export default function CameraPreview({ onNavigate }) {
                     </div>
                   )}
                 </div>
+
+                {/* Quick Caption Input Bar */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const input = e.target.elements.captionInput;
+                    if (input && input.value.trim()) {
+                      setFinalTranscripts((prev) => [input.value.trim(), ...prev.slice(0, 4)]);
+                      input.value = '';
+                    }
+                  }}
+                  style={{ display: 'flex', gap: '0.5rem' }}
+                >
+                  <input
+                    name="captionInput"
+                    type="text"
+                    placeholder="Type or dictate live speech caption..."
+                    style={{
+                      flex: 1,
+                      padding: '0.45rem 0.75rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border-light)',
+                      fontSize: '0.85rem'
+                    }}
+                  />
+                  <button type="submit" className="btn btn-primary" style={{ padding: '0.45rem 0.85rem', fontSize: '0.85rem' }}>
+                    Send
+                  </button>
+                </form>
               </div>
 
               {/* TTS Panel */}

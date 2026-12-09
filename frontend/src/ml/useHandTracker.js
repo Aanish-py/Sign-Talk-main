@@ -1,10 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { handLandmarkerService } from './handLandmarkerService';
-import { drawHandSkeleton, clearCanvas } from './drawingUtils';
-import { normalizeLandmarks, getFingerExtensionStates } from './landmarkNormalizer';
+import { drawHandSkeleton, drawPoseSkeleton, clearCanvas } from './drawingUtils';
+import {
+  normalizeLandmarks,
+  getFingerExtensionStates,
+  getBodyFrame,
+  extractBodyNormalizedHands84,
+  extractBodyNormalizedPose44
+} from './landmarkNormalizer';
 
 /**
- * Custom React Hook for Real-time MediaPipe Hand Tracking
+ * Custom React Hook for Real-time MediaPipe Hand & Pose Tracking
  * 
  * @param {React.RefObject<HTMLVideoElement>} videoRef 
  * @param {React.RefObject<HTMLCanvasElement>} canvasRef 
@@ -101,6 +107,7 @@ export function useHandTracker(videoRef, canvasRef, config = {}) {
         // Run detection and measure inference latency
         const startTime = performance.now();
         const results = handLandmarkerService.detectForVideo(video, now);
+        const poseResults = handLandmarkerService.detectPoseForVideo(video, now);
         const inferenceDuration = Math.round(performance.now() - startTime);
         setLatencyMs(inferenceDuration);
 
@@ -117,32 +124,49 @@ export function useHandTracker(videoRef, canvasRef, config = {}) {
           const ctx = canvas.getContext('2d');
           clearCanvas(canvas, ctx);
 
-          if (results && results.landmarks && results.landmarks.length > 0) {
-            setDetectedHandsCount(results.landmarks.length);
-            
-            // Extract handedness
-            const handedness = results.handednesses || [];
-            setHandednessList(handedness.map(h => h[0]?.categoryName || 'Hand'));
+          const hasHands = !!(results && results.landmarks && results.landmarks.length > 0);
+          const poseLandmarks = poseResults?.landmarks?.[0] || null;
+          const hasPose = !!(poseLandmarks && poseLandmarks.length > 0);
 
-            // Extract normalized vectors for all detected hands
-            const normalizedVectors = results.landmarks.map(lm => normalizeLandmarks(lm)).filter(Boolean);
-            setLatestNormalizedVectors(normalizedVectors);
+          if (hasHands || hasPose) {
+            const handedness = results?.handednesses || [];
+            const normalizedVectors = hasHands
+              ? results.landmarks.map(lm => normalizeLandmarks(lm)).filter(Boolean)
+              : [];
 
-            // Compute finger extension states for the primary hand
-            if (results.landmarks[0]) {
-              setFingerStates(getFingerExtensionStates(results.landmarks[0]));
+            if (showSkeleton && hasPose) {
+              drawPoseSkeleton(ctx, poseLandmarks, canvas.width, canvas.height);
             }
 
-            // Draw skeleton overlay
-            if (showSkeleton) {
-              drawHandSkeleton(ctx, results.landmarks, handedness, canvas.width, canvas.height);
+            if (hasHands) {
+              setDetectedHandsCount(results.landmarks.length);
+              setHandednessList(handedness.map(h => h[0]?.categoryName || 'Hand'));
+              setLatestNormalizedVectors(normalizedVectors);
+              if (results.landmarks[0]) {
+                setFingerStates(getFingerExtensionStates(results.landmarks[0]));
+              }
+              if (showSkeleton) {
+                drawHandSkeleton(ctx, results.landmarks, handedness, canvas.width, canvas.height);
+              }
+            } else {
+              setDetectedHandsCount(0);
+              setHandednessList([]);
+              setFingerStates(null);
+              setLatestNormalizedVectors([]);
             }
 
-            // Notify consumer callback
+            const bodyFrame = getBodyFrame(poseLandmarks);
+            const handsVector84 = extractBodyNormalizedHands84(results, bodyFrame);
+            const poseVector44 = extractBodyNormalizedPose44(poseLandmarks, bodyFrame);
+
             if (onResults) {
               onResults({
                 results,
                 normalizedVectors,
+                handsVector84,
+                poseVector44,
+                hasHands,
+                hasPose,
                 timestamp: now
               });
             }
@@ -151,6 +175,9 @@ export function useHandTracker(videoRef, canvasRef, config = {}) {
             setHandednessList([]);
             setFingerStates(null);
             setLatestNormalizedVectors([]);
+            if (onResults) {
+              onResults(null);
+            }
           }
         }
       }

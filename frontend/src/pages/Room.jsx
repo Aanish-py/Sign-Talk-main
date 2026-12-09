@@ -93,7 +93,7 @@ export default function Room({ roomId, initialRole = 'unified', initialSettings 
   const localVideoRef = useRef(null);
   const localCanvasRef = useRef(null);
   const localStreamRef = useRef(initialSettings.existingStream || null); // always current stream for cleanup
-  const smootherRef = useRef(new GestureSmoother({ windowSize: 5, minAgreementRatio: 0.4, minConfidence: 0.15 }));
+  const smootherRef = useRef(new GestureSmoother({ windowSize: 1, minAgreementRatio: 1.0, minConfidence: 0.35 }));
   const isTTSActiveRef = useRef(isTTSActive);
   const toastTimeoutRef = useRef(null);
   const diagnosticsIntervalRef = useRef(null);
@@ -208,17 +208,14 @@ export default function Room({ roomId, initialRole = 'unified', initialSettings 
 
   // Local ML Hand Tracking Results Handler
   const handleTrackingResults = useCallback((data) => {
-    const { normalizedVectors } = data;
-    if (!normalizedVectors || normalizedVectors.length === 0 || isVideoDisabled) {
+    if (!data || isVideoDisabled) {
       setLocalPredictedSign(null);
       smootherRef.current.process(null);
       return;
     }
 
-    const primaryVector = normalizedVectors[0];
-
     if (signClassifierService.isReady) {
-      signClassifierService.predict(primaryVector).then((pred) => {
+      signClassifierService.predictFromVideo(localVideoRef.current, data.hasHands).then((pred) => {
         if (pred) {
           setLocalPredictedSign(pred);
 

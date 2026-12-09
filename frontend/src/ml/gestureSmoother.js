@@ -38,8 +38,9 @@ export class GestureSmoother {
   process(rawPrediction, onConfirmed = null) {
     const now = performance.now();
 
-    // If no hand or null prediction
-    if (!rawPrediction || rawPrediction.confidence < 0.4) {
+    // If no hand or low confidence prediction
+    const dropThreshold = Math.min(0.2, this.minConfidence);
+    if (!rawPrediction || rawPrediction.confidence < dropThreshold) {
       this.noHandCount++;
       if (this.noHandCount > 4) {
         this.buffer = [];

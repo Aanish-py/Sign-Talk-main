@@ -125,10 +125,10 @@ class STTService {
    * @param {Object} callbacks { onInterim: (text) => void, onFinal: (text) => void, onError: (err) => void, onStatusChange: (bool) => void }
    * @param {string} lang e.g. 'en-US' or 'en-IN'
    */
-  start(callbacks = {}, lang = 'en-US') {
+  start(callbacks = {}, lang = typeof navigator !== 'undefined' ? navigator.language || 'en-US' : 'en-US') {
     if (!this.isSupported()) {
       if (callbacks.onError) {
-        callbacks.onError(new Error('Web Speech API is not supported in this browser. Please use Chrome or Edge.'));
+        callbacks.onError('Web Speech API is not supported in this browser. Please use Chrome or Edge.');
       }
       return false;
     }
@@ -142,12 +142,14 @@ class STTService {
       }
 
       const recognition = new this.RecognitionClass();
-      recognition.continuous = true;
+      // Use single-phase recognition with auto-restart on end to bypass Chrome's continuous network error bug
+      recognition.continuous = false;
       recognition.interimResults = true;
       recognition.lang = lang;
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
+        console.log('[STT] Speech recognition active. Listening...');
         this.isListening = true;
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange(true);
       };
@@ -156,41 +158,55 @@ class STTService {
         let interimText = '';
         let finalText = '';
 
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          const transcript = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            finalText += transcript + ' ';
-          } else {
-            interimText += transcript;
+        for (let i = 0; i < event.results.length; ++i) {
+          const res = event.results[i];
+          if (res && res[0]) {
+            const transcript = res[0].transcript;
+            if (res.isFinal) {
+              finalText += transcript + ' ';
+            } else {
+              interimText += transcript;
+            }
           }
         }
 
-        if (finalText && this.callbacks.onFinal) {
+        if (finalText.trim() && this.callbacks.onFinal) {
+          console.log('[STT] Final transcript:', finalText.trim());
           this.callbacks.onFinal(finalText.trim());
         }
-        if (interimText && this.callbacks.onInterim) {
+        if (interimText.trim() && this.callbacks.onInterim) {
           this.callbacks.onInterim(interimText.trim());
         }
       };
 
       recognition.onerror = (event) => {
-        console.warn('[STT] Speech recognition error event:', event.error);
-        if (this.callbacks.onError && event.error !== 'no-speech') {
-          this.callbacks.onError(event.error);
+        console.warn('[STT] Speech recognition event:', event.error);
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          if (this.callbacks.onError) {
+            this.callbacks.onError('Microphone permission blocked. Please allow microphone in your browser settings.');
+          }
+        } else if (event.error === 'network' || event.error === 'no-speech') {
+          // Silent auto-recover on network glitch or silence
+          console.log('[STT] Auto-recovering speech recognition stream...');
+        } else if (this.callbacks.onError) {
+          this.callbacks.onError(`Speech error: ${event.error}`);
         }
       };
 
       recognition.onend = () => {
         this.isListening = false;
-        if (this.callbacks.onStatusChange) this.callbacks.onStatusChange(false);
 
-        // Auto-restart if continuous listening is requested
+        // Auto-restart seamless stream if user hasn't turned STT off
         if (this.shouldKeepListening) {
-          try {
-            recognition.start();
-          } catch (e) {
-            // Already starting or blocked
-          }
+          setTimeout(() => {
+            if (this.shouldKeepListening && this.RecognitionClass) {
+              try {
+                this.start(this.callbacks, lang);
+              } catch (_) {}
+            }
+          }, 150);
+        } else {
+          if (this.callbacks.onStatusChange) this.callbacks.onStatusChange(false);
         }
       };
 
@@ -199,7 +215,7 @@ class STTService {
       return true;
     } catch (err) {
       console.error('[STT] Failed to start speech recognition:', err);
-      if (this.callbacks.onError) this.callbacks.onError(err);
+      if (this.callbacks.onError) this.callbacks.onError(err.message || String(err));
       return false;
     }
   }

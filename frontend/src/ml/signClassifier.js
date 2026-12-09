@@ -1,92 +1,131 @@
-import { getISLLabel } from './islVocabulary';
-
-const ML_SERVER_URL = 'http://localhost:5001';
+const ML_SERVER_URL = '/ml';
+const CAPTURE_INTERVAL_MS = 280; // ~3.5 fps -> 7 frames covers ~2.0s of signing
+const MIN_BURST_FRAMES = 3;
+const MAX_BURST_FRAMES = 7;
+const INIT_RETRY_INTERVAL_MS = 3000;
 
 /**
- * SignClassifierService
+ * SignClassifierService (MediaPipe Motion Trigger + Gemini Vision)
  *
- * Thin client for the PyTorch ISL inference server (server/ml_server.py).
- * Sends a 63-element normalized hand landmark vector to POST /predict
- * and returns the classified ISL sign with label and confidence.
- *
- * No training, no canonical datasets, no fallbacks.
- * Errors are surfaced directly to the caller.
+ * Buffers 3-7 webcam keyframes (320x240 JPEG) while MediaPipe detects hands,
+ * then sends the burst to /ml/predict_frames for Gemini Vision ISL translation.
  */
 class SignClassifierService {
   constructor() {
     this.isReady = false;
+    this.inFlight = false;
+    this.lastCaptureAt = 0;
+    this.lastInitAttemptAt = 0;
+    this.frameBuffer = [];
+    this.offscreenCanvas = null;
   }
 
-  /**
-   * Verifies the Python ML server is running and model.pt is loaded.
-   * Throws an error if the server is unreachable or model is not loaded.
-   * Must be called once before using predict().
-   */
   async initialize() {
     if (this.isReady) return true;
 
-    console.log('[ML Client] Checking PyTorch ML server at', ML_SERVER_URL);
-
+    console.log('[ML Client] Checking Gemini Vision ML server at', ML_SERVER_URL);
     const response = await fetch(`${ML_SERVER_URL}/health`);
-
     if (!response.ok) {
       throw new Error(`[ML Client] ML server returned HTTP ${response.status} on /health`);
     }
 
     const data = await response.json();
-
     if (!data.modelLoaded) {
-      throw new Error('[ML Client] ML server is running but model.pt is not loaded. Check server logs.');
+      throw new Error('[ML Client] ML server is running but Gemini Vision is not ready.');
     }
 
-    console.log(`[ML Client] ✅ PyTorch model ready. Classes: ${data.outputClasses}, Device: ${data.device}`);
+    console.log(`[ML Client] ✅ ${data.modelType} ready (${data.mode})`);
     this.isReady = true;
     return true;
   }
 
+  _captureFrame(videoElement) {
+    if (!videoElement || videoElement.readyState < 2) return null;
+    if (!this.offscreenCanvas) {
+      this.offscreenCanvas = document.createElement('canvas');
+      this.offscreenCanvas.width = 320;
+      this.offscreenCanvas.height = 240;
+    }
+    const ctx = this.offscreenCanvas.getContext('2d');
+    ctx.drawImage(videoElement, 0, 0, 320, 240);
+    return this.offscreenCanvas.toDataURL('image/jpeg', 0.72);
+  }
+
   /**
-   * Runs ISL sign inference on a normalized 63-element landmark vector.
+   * Buffers keyframes while hands are visible and sends a burst to Gemini Vision
+   * either when MAX_BURST_FRAMES is reached or when the user lowers their hands.
    *
-   * @param {Float32Array|number[]} normalizedVector — 63 floats from landmarkNormalizer
-   * @returns {Promise<{ signId, label, displayText, ttsText, confidence, probabilities }>}
-   * @throws if server is unreachable, vector is wrong length, or server returns an error
+   * @param {HTMLVideoElement | null} videoElement
+   * @param {boolean} hasHands
+   * @returns {Promise<{ signId, label, displayText, ttsText, confidence } | null>}
    */
-  async predict(normalizedVector) {
+  async predictFromVideo(videoElement, hasHands) {
     if (!this.isReady) {
-      throw new Error('[ML Client] SignClassifierService not initialized. Call initialize() first.');
+      const nowInit = performance.now();
+      if (nowInit - this.lastInitAttemptAt < INIT_RETRY_INTERVAL_MS) {
+        return null;
+      }
+      this.lastInitAttemptAt = nowInit;
+      try {
+        await this.initialize();
+      } catch {
+        return null;
+      }
     }
 
-    if (!normalizedVector || normalizedVector.length !== 63) {
-      throw new Error(`[ML Client] predict() requires a 63-element vector, got ${normalizedVector?.length}`);
+    if (this.inFlight) {
+      return null;
     }
 
-    const response = await fetch(`${ML_SERVER_URL}/predict`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ vector: Array.from(normalizedVector) })
-    });
+    const now = performance.now();
 
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      throw new Error(`[ML Client] /predict failed HTTP ${response.status}: ${errorBody.error || 'Unknown error'}`);
+    if (hasHands) {
+      if (now - this.lastCaptureAt >= CAPTURE_INTERVAL_MS) {
+        const frame = this._captureFrame(videoElement);
+        if (frame) {
+          this.frameBuffer.push(frame);
+          this.lastCaptureAt = now;
+        }
+      }
+      if (this.frameBuffer.length < MAX_BURST_FRAMES) {
+        return null;
+      }
+    } else if (this.frameBuffer.length < MIN_BURST_FRAMES) {
+      this.frameBuffer = [];
+      return null;
     }
 
-    const result = await response.json();
+    const framesToSend = this.frameBuffer.slice(0, MAX_BURST_FRAMES);
+    this.frameBuffer = [];
+    this.inFlight = true;
 
-    if (result.error) {
-      throw new Error(`[ML Client] Server prediction error: ${result.error}`);
+    try {
+      const response = await fetch(`${ML_SERVER_URL}/predict_frames`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frames: framesToSend })
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(`[ML Client] /predict_frames failed HTTP ${response.status}: ${errorBody.error || 'Unknown error'}`);
+      }
+
+      const result = await response.json();
+      if (!result.ttsText) {
+        return null;
+      }
+
+      return {
+        signId: result.signId,
+        label: result.label,
+        displayText: result.displayText,
+        ttsText: result.ttsText,
+        confidence: result.confidence
+      };
+    } finally {
+      this.inFlight = false;
     }
-
-    const vocabEntry = getISLLabel(result.signId);
-
-    return {
-      signId:       result.signId,
-      label:        vocabEntry.label,
-      displayText:  vocabEntry.displayText,
-      ttsText:      vocabEntry.ttsText,
-      confidence:   result.confidence,
-      probabilities: result.probabilities
-    };
   }
 }
 

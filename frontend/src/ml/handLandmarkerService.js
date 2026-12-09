@@ -1,27 +1,27 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
 
 /**
  * HandLandmarkerService
  * 
- * Manages the lifecycle of MediaPipe Hands vision task:
- * - Lazy initialization of WASM binaries and the neural network task file
- * - GPU acceleration with graceful CPU fallback
- * - Real-time video frame detection
+ * Manages the lifecycle of MediaPipe Hands & Pose vision tasks:
+ * - Lazy initialization of WASM binaries and neural network task files
+ * - Real-time video frame detection for hands and upper-body pose
  */
 class HandLandmarkerService {
   constructor() {
     this.handLandmarker = null;
+    this.poseLandmarker = null;
     this.isLoading = false;
     this.initPromise = null;
     this.error = null;
   }
 
   /**
-   * Initializes the HandLandmarker model if not already loaded.
+   * Initializes the HandLandmarker and PoseLandmarker models if not already loaded.
    */
   async initialize() {
-    if (this.handLandmarker) {
-      return this.handLandmarker;
+    if (this.handLandmarker && this.poseLandmarker) {
+      return { handLandmarker: this.handLandmarker, poseLandmarker: this.poseLandmarker };
     }
 
     if (this.initPromise) {
@@ -38,12 +38,13 @@ class HandLandmarkerService {
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
         );
 
-        console.log('[MediaPipe] Loading HandLandmarker model...');
+        console.log('[MediaPipe] Loading HandLandmarker and PoseLandmarker models...');
         
-        let landmarker;
+        let handLandmarker;
+        let poseLandmarker;
         try {
           // Attempt GPU delegate first for optimal FPS
-          landmarker = await HandLandmarker.createFromOptions(vision, {
+          handLandmarker = await HandLandmarker.createFromOptions(vision, {
             baseOptions: {
               modelAssetPath:
                 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
@@ -51,14 +52,27 @@ class HandLandmarkerService {
             },
             runningMode: 'VIDEO',
             numHands: 2,
-            minHandDetectionConfidence: 0.5,
-            minHandPresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5
+            minHandDetectionConfidence: 0.3,
+            minHandPresenceConfidence: 0.3,
+            minTrackingConfidence: 0.3
           });
-          console.log('[MediaPipe] HandLandmarker initialized with GPU delegate.');
+
+          poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+              delegate: 'GPU'
+            },
+            runningMode: 'VIDEO',
+            numPoses: 1,
+            minPoseDetectionConfidence: 0.3,
+            minPosePresenceConfidence: 0.3,
+            minTrackingConfidence: 0.3
+          });
+          console.log('[MediaPipe] Landmarkers initialized with GPU delegate.');
         } catch (gpuError) {
           console.warn('[MediaPipe] GPU delegate failed, falling back to CPU:', gpuError);
-          landmarker = await HandLandmarker.createFromOptions(vision, {
+          handLandmarker = await HandLandmarker.createFromOptions(vision, {
             baseOptions: {
               modelAssetPath:
                 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
@@ -66,18 +80,32 @@ class HandLandmarkerService {
             },
             runningMode: 'VIDEO',
             numHands: 2,
-            minHandDetectionConfidence: 0.5,
-            minHandPresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5
+            minHandDetectionConfidence: 0.3,
+            minHandPresenceConfidence: 0.3,
+            minTrackingConfidence: 0.3
           });
-          console.log('[MediaPipe] HandLandmarker initialized with CPU delegate.');
+
+          poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+              delegate: 'CPU'
+            },
+            runningMode: 'VIDEO',
+            numPoses: 1,
+            minPoseDetectionConfidence: 0.3,
+            minPosePresenceConfidence: 0.3,
+            minTrackingConfidence: 0.3
+          });
+          console.log('[MediaPipe] Landmarkers initialized with CPU delegate.');
         }
 
-        this.handLandmarker = landmarker;
+        this.handLandmarker = handLandmarker;
+        this.poseLandmarker = poseLandmarker;
         this.isLoading = false;
-        return landmarker;
+        return { handLandmarker, poseLandmarker };
       } catch (err) {
-        console.error('[MediaPipe] Failed to initialize HandLandmarker:', err);
+        console.error('[MediaPipe] Failed to initialize Landmarkers:', err);
         this.error = err;
         this.isLoading = false;
         this.initPromise = null;
@@ -96,11 +124,7 @@ class HandLandmarkerService {
    * @returns {HandLandmarkerResult | null}
    */
   detectForVideo(videoElement, timestampMs) {
-    if (!this.handLandmarker) {
-      return null;
-    }
-
-    if (!videoElement || videoElement.readyState < 2) {
+    if (!this.handLandmarker || !videoElement || videoElement.readyState < 2) {
       return null;
     }
 
@@ -112,20 +136,40 @@ class HandLandmarkerService {
     }
   }
 
+  /**
+   * Detects pose landmarks in a single video frame.
+   * 
+   * @param {HTMLVideoElement} videoElement 
+   * @param {number} timestampMs 
+   * @returns {PoseLandmarkerResult | null}
+   */
+  detectPoseForVideo(videoElement, timestampMs) {
+    if (!this.poseLandmarker || !videoElement || videoElement.readyState < 2) {
+      return null;
+    }
+
+    try {
+      return this.poseLandmarker.detectForVideo(videoElement, timestampMs);
+    } catch (err) {
+      console.warn('[MediaPipe] detectPoseForVideo frame skipped:', err.message);
+      return null;
+    }
+  }
+
   isReady() {
-    return !!this.handLandmarker;
+    return !!this.handLandmarker && !!this.poseLandmarker;
   }
 
   close() {
     if (this.handLandmarker) {
-      try {
-        this.handLandmarker.close();
-      } catch (e) {
-        // ignore close errors
-      }
+      try { this.handLandmarker.close(); } catch (e) {}
       this.handLandmarker = null;
-      this.initPromise = null;
     }
+    if (this.poseLandmarker) {
+      try { this.poseLandmarker.close(); } catch (e) {}
+      this.poseLandmarker = null;
+    }
+    this.initPromise = null;
   }
 }
 

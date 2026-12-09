@@ -48,6 +48,112 @@ export function normalizeLandmarks(landmarks) {
 }
 
 /**
+ * Extracts 42-element 2D (x, y) vector for hand landmark features (21 points * 2).
+ * 
+ * @param {Array<{x: number, y: number}>} landmarks 
+ * @returns {Float32Array} 42-element array
+ */
+export function extractHand42(landmarks) {
+  const feat = new Float32Array(42);
+  if (!landmarks || landmarks.length < 21) return feat;
+  for (let i = 0; i < 21; i++) {
+    feat[i * 2] = landmarks[i].x;
+    feat[i * 2 + 1] = landmarks[i].y;
+  }
+  return feat;
+}
+
+/**
+ * Extracts 44-element 2D (x, y) vector for upper-body pose features (22 points * 2).
+ * 
+ * @param {Array<{x: number, y: number}>} poseLandmarks 
+ * @returns {Float32Array} 44-element array
+ */
+export function extractPose44(poseLandmarks) {
+  const feat = new Float32Array(44);
+  if (!poseLandmarks || poseLandmarks.length === 0) return feat;
+  const count = Math.min(22, poseLandmarks.length);
+  for (let i = 0; i < count; i++) {
+    feat[i * 2] = poseLandmarks[i].x;
+    feat[i * 2 + 1] = poseLandmarks[i].y;
+  }
+  // Fill remaining if poseLandmarks has fewer than 22 points
+  for (let i = count; i < 22; i++) {
+    feat[i * 2] = poseLandmarks[0].x;
+    feat[i * 2 + 1] = poseLandmarks[0].y;
+  }
+  return feat;
+}
+
+/**
+ * Computes shoulder-midpoint center and shoulder-width scale from MediaPipe Pose landmarks.
+ *
+ * @param {Array<{x: number, y: number}> | null} poseLandmarks
+ * @returns {{ cx: number, cy: number, scale: number }}
+ */
+export function getBodyFrame(poseLandmarks) {
+  if (!poseLandmarks || poseLandmarks.length <= 12) {
+    return { cx: 0.5, cy: 0.5, scale: 0.25 };
+  }
+  const ls = poseLandmarks[11];
+  const rs = poseLandmarks[12];
+  const cx = (ls.x + rs.x) * 0.5;
+  const cy = (ls.y + rs.y) * 0.5;
+  const scale = Math.hypot(ls.x - rs.x, ls.y - rs.y);
+  return { cx, cy, scale: Math.max(scale, 0.1) };
+}
+
+/**
+ * Extracts 84-element body-normalized 2D (x, y) vector for both hands (Left: 0..41, Right: 42..83).
+ *
+ * @param {Object | null} handResults - MediaPipe HandLandmarker result
+ * @param {{ cx: number, cy: number, scale: number }} bodyFrame
+ * @returns {Float32Array}
+ */
+export function extractBodyNormalizedHands84(handResults, bodyFrame) {
+  const feat = new Float32Array(84);
+  if (!handResults || !handResults.landmarks || handResults.landmarks.length === 0) {
+    return feat;
+  }
+  const { cx, cy, scale } = bodyFrame;
+  const count = Math.min(2, handResults.landmarks.length);
+  for (let idx = 0; idx < count; idx++) {
+    const lms = handResults.landmarks[idx];
+    if (!lms || lms.length < 21) continue;
+    const label = handResults.handednesses?.[idx]?.[0]?.categoryName || 'Left';
+    const offset = label === 'Left' ? 0 : 42;
+    for (let i = 0; i < 21; i++) {
+      feat[offset + i * 2] = (lms[i].x - cx) / scale;
+      feat[offset + i * 2 + 1] = (lms[i].y - cy) / scale;
+    }
+  }
+  return feat;
+}
+
+/**
+ * Extracts 44-element body-normalized 2D (x, y) vector for upper-body pose (22 points * 2).
+ *
+ * @param {Array<{x: number, y: number}> | null} poseLandmarks
+ * @param {{ cx: number, cy: number, scale: number }} bodyFrame
+ * @returns {Float32Array}
+ */
+export function extractBodyNormalizedPose44(poseLandmarks, bodyFrame) {
+  const feat = new Float32Array(44);
+  if (!poseLandmarks || poseLandmarks.length === 0) return feat;
+  const { cx, cy, scale } = bodyFrame;
+  const count = Math.min(22, poseLandmarks.length);
+  for (let i = 0; i < count; i++) {
+    feat[i * 2] = (poseLandmarks[i].x - cx) / scale;
+    feat[i * 2 + 1] = (poseLandmarks[i].y - cy) / scale;
+  }
+  for (let i = count; i < 22; i++) {
+    feat[i * 2] = (poseLandmarks[0].x - cx) / scale;
+    feat[i * 2 + 1] = (poseLandmarks[0].y - cy) / scale;
+  }
+  return feat;
+}
+
+/**
  * Analyzes whether each of the 5 fingers is extended or curled.
  * Useful for debugging and heuristics.
  * 
